@@ -49,14 +49,16 @@
           <input type="text" id="nome" required autocomplete="name">
         </label>
 
-        <fieldset>
-          <legend>Como vai receber?</legend>
-          <label class="opcao"><input type="radio" name="entrega" value="Entrega" checked> Entrega</label>
-          <label class="opcao"><input type="radio" name="entrega" value="Retirada no local"> Retirar no local</label>
-        </fieldset>
+        <div class="bloco-local">
+          <p class="bloco-titulo">Localize sua rua no mapa</p>
+          <p class="bloco-ajuda">Toque no botão e permita a localização. Assim o entregador chega certinho.</p>
+          <button type="button" class="btn btn-escuro btn-largo" id="btnLocal">📍 Localizar minha rua no mapa</button>
+          <p class="local-status" id="localStatus" role="status"></p>
+          <div class="mapa" id="mapa" hidden></div>
+        </div>
 
-        <label id="campoEndereco">Endereço completo (rua, número, bairro, referência)
-          <textarea id="endereco" rows="2" autocomplete="street-address"></textarea>
+        <label>Endereço (rua, número, bairro e ponto de referência)
+          <textarea id="endereco" rows="2" autocomplete="street-address" required></textarea>
         </label>
 
         <fieldset>
@@ -75,17 +77,16 @@
         </label>
 
         <p class="erro" id="erro" role="alert"></p>
-        <button type="submit" class="btn btn-amarelo btn-largo">Revisar pedido</button>
+        <button type="submit" class="btn btn-verde btn-largo">Confirmar pedido</button>
       </form>
 
-      <!-- Passo 2: confirmação -->
-      <div id="confirmacao" hidden>
-        <p class="aviso">Confira seu pedido antes de enviar:</p>
-        <pre class="resumo" id="resumo"></pre>
-        <div class="acoes">
-          <button type="button" class="btn btn-escuro" id="voltar">Voltar e editar</button>
-          <button type="button" class="btn btn-verde" id="confirmar">Confirmar e enviar no WhatsApp</button>
-        </div>
+      <!-- Passo 2: pedido confirmado -->
+      <div id="confirmacao" class="confirmado" hidden>
+        <div class="check" aria-hidden="true">✓</div>
+        <h3>Pedido confirmado!</h3>
+        <p>Seu pedido foi para o WhatsApp da Binha. <strong>Toque em enviar no WhatsApp</strong> para concluir.</p>
+        <a class="btn btn-verde btn-largo" id="linkWhats" href="#" target="_blank" rel="noopener">Não abriu? Toque aqui</a>
+        <button type="button" class="btn btn-escuro btn-largo" id="novoPedido">Fazer novo pedido</button>
       </div>
     </div>
   </div>
@@ -298,10 +299,52 @@
       return document.querySelector(`input[name="${nome}"]:checked`).value;
     }
 
+    // ====== LOCALIZAÇÃO NO MAPA ======
+    let localizacao = null;   // { lat, lng }
+    let localFalhou = false;  // se o celular não deixou localizar, aceita só o endereço digitado
+
+    function localizar() {
+      const status = $("localStatus");
+      if (!("geolocation" in navigator)) {
+        localFalhou = true;
+        status.textContent = "Seu aparelho não permite localizar. Digite o endereço com um ponto de referência.";
+        return;
+      }
+      status.textContent = "Procurando sua localização...";
+      $("btnLocal").disabled = true;
+      navigator.geolocation.getCurrentPosition(pos => {
+        localizacao = { lat: pos.coords.latitude.toFixed(6), lng: pos.coords.longitude.toFixed(6) };
+        $("btnLocal").disabled = false;
+        $("btnLocal").textContent = "📍 Localizar de novo";
+        status.textContent = "Localização encontrada! Confira no mapa se é a sua rua.";
+        status.classList.add("ok");
+        const mapa = $("mapa");
+        mapa.innerHTML = "";
+        const iframe = document.createElement("iframe");
+        iframe.title = "Mapa com a sua localização";
+        iframe.loading = "lazy";
+        iframe.src = `https://maps.google.com/maps?q=${localizacao.lat},${localizacao.lng}&z=17&output=embed`;
+        mapa.appendChild(iframe);
+        mapa.hidden = false;
+        $("erro").textContent = "";
+      }, err => {
+        localFalhou = true;
+        $("btnLocal").disabled = false;
+        status.classList.remove("ok");
+        status.textContent = err.code === 1
+          ? "Você não permitiu a localização. Digite o endereço com um ponto de referência, ou libere a localização e tente de novo."
+          : "Não deu para achar sua localização agora. Digite o endereço com um ponto de referência.";
+      }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+    }
+
+    function linkMaps() {
+      return localizacao ? `https://www.google.com/maps?q=${localizacao.lat},${localizacao.lng}` : "";
+    }
+
+    // ====== MENSAGEM ======
     function montarMensagem() {
       const escolhidos = itensEscolhidos();
       const total = escolhidos.reduce((s, i) => s + i.subtotal, 0);
-      const entrega = valorRadio("entrega");
       const pagamento = valorRadio("pagamento");
       const troco = $("troco").value.trim();
       const obs = $("obs").value.trim();
@@ -311,8 +354,8 @@
       m += "*Itens:*\n";
       escolhidos.forEach(i => { m += `${i.qtd}x ${i.nome} - ${dinheiro(i.subtotal)}\n`; });
       m += `\n*Total: ${dinheiro(total)}*\n\n`;
-      m += "*Recebimento:* " + entrega + "\n";
-      if (entrega === "Entrega") m += "*Endereço:* " + $("endereco").value.trim() + "\n";
+      m += "*Endereço:* " + $("endereco").value.trim() + "\n";
+      m += "*Localização no mapa:* " + (localizacao ? linkMaps() : "cliente não enviou") + "\n";
       m += "*Pagamento:* " + pagamento;
       if (pagamento === "Dinheiro" && troco) m += " (troco para R$ " + troco + ")";
       m += "\n";
@@ -323,7 +366,8 @@
     function validar() {
       if (itensEscolhidos().length === 0) return "Escolha pelo menos um item.";
       if (!$("nome").value.trim()) return "Digite seu nome.";
-      if (valorRadio("entrega") === "Entrega" && !$("endereco").value.trim()) return "Digite o endereço de entrega.";
+      if (!localizacao && !localFalhou) return "Toque em \"Localizar minha rua no mapa\" para o entregador achar você.";
+      if (!$("endereco").value.trim()) return "Digite o endereço (rua, número e bairro).";
       return "";
     }
 
@@ -335,9 +379,8 @@
     $("fecharModal").addEventListener("click", fecharModal);
     $("modal").addEventListener("click", e => { if (e.target === $("modal")) fecharModal(); });
     document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("modal").hidden) fecharModal(); });
+    $("btnLocal").addEventListener("click", localizar);
 
-    document.querySelectorAll('input[name="entrega"]').forEach(r =>
-      r.addEventListener("change", () => { $("campoEndereco").hidden = valorRadio("entrega") !== "Entrega"; }));
     document.querySelectorAll('input[name="pagamento"]').forEach(r =>
       r.addEventListener("change", () => { $("campoTroco").hidden = valorRadio("pagamento") !== "Dinheiro"; }));
 
@@ -346,19 +389,21 @@
       const erro = validar();
       $("erro").textContent = erro;
       if (erro) return;
-      $("resumo").textContent = montarMensagem().replace(/\*/g, "");
+      const url = "https://wa.me/" + WHATSAPP + "?text=" + encodeURIComponent(montarMensagem());
+      $("linkWhats").href = url;
       $("formPedido").hidden = true;
       $("confirmacao").hidden = false;
-    });
-
-    $("voltar").addEventListener("click", () => {
-      $("formPedido").hidden = false;
-      $("confirmacao").hidden = true;
-    });
-
-    $("confirmar").addEventListener("click", () => {
-      const url = "https://wa.me/" + WHATSAPP + "?text=" + encodeURIComponent(montarMensagem());
+      $("modal").querySelector(".modal").scrollTop = 0;
       window.open(url, "_blank");
+    });
+
+    $("novoPedido").addEventListener("click", () => {
+      Object.keys(carrinho).forEach(id => { carrinho[id] = 0; });
+      $("formPedido").reset();
+      $("campoTroco").hidden = true;
+      fecharModal();
+      atualizar();
+      window.scrollTo({ top: 0, behavior: "smooth" });
     });
   </script>
 </body>
