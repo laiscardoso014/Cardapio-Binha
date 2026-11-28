@@ -45,7 +45,7 @@
         <ul class="lista-pedido" id="listaPedido"></ul>
         <div class="totais">
           <p><span>Subtotal</span><span id="subtotalModal">R$ 0,00</span></p>
-          <p id="linhaTaxa"><span>Entrega</span><span id="taxaModal">Escolha o bairro</span></p>
+          <p id="linhaTaxa"><span>Entrega</span><span id="taxaModal">Localize no mapa</span></p>
           <p id="linhaCartao" hidden><span>Taxa do cartão de crédito</span><span id="taxaCartaoModal">R$ 1,50</span></p>
           <p class="total-linha"><span>Total</span><strong id="totalModal">R$ 0,00</strong></p>
         </div>
@@ -61,19 +61,12 @@
         </fieldset>
 
         <div id="campoEntrega">
-        <label>Seu bairro
-          <select id="bairro">
-            <option value="">Escolha o bairro</option>
-          </select>
-        </label>
-        <p class="alerta-bairro" id="alertaBairro" role="alert" hidden></p>
-        <p class="aviso-interior" id="avisoInterior" hidden>Para o interior, o valor da entrega é combinado pelo WhatsApp depois do pedido.</p>
-
         <div class="bloco-local">
-          <p class="bloco-titulo">Localize sua rua no mapa</p>
-          <p class="bloco-ajuda">Toque no botão e permita a localização. Assim o entregador chega certinho.</p>
-          <button type="button" class="btn btn-escuro btn-largo" id="btnLocal">📍 Localizar minha rua no mapa</button>
+          <p class="bloco-titulo">Localize sua casa no mapa</p>
+          <p class="bloco-ajuda">Toque no botão e permita a localização. A taxa de entrega é calculada na hora e o entregador chega certinho.</p>
+          <button type="button" class="btn btn-escuro btn-largo" id="btnLocal">📍 Localizar minha casa no mapa</button>
           <p class="local-status" id="localStatus" role="status"></p>
+          <p class="taxa-resultado" id="taxaResultado" role="status" hidden></p>
           <div class="mapa" id="mapa" hidden></div>
         </div>
 
@@ -210,17 +203,56 @@
     ];
 
     // ====== TAXAS ======
-    // Bairros e taxa de entrega. taxa: null = "consultar valor"
-    // centro: ponto no meio do bairro [latitude, longitude], copiado do Google Maps
-    //         (segure o dedo no meio do bairro e copie os números). Deixe null para não conferir.
-    // raio:   até quantos metros desse ponto ainda é aquele bairro.
-    const BAIRROS = [
-      { nome: "São José",   taxa: 5,    centro: null, raio: 800 },
-      { nome: "Centro",     taxa: 7,    centro: null, raio: 800 },
-      { nome: "Capistrano", taxa: 7,    centro: null, raio: 800 },
-      { nome: "Bela Vista", taxa: 7,    centro: null, raio: 800 },
-      { nome: "Interior",   taxa: null, centro: null, raio: 0 }
+    // ====== TAXA DE ENTREGA PELO MAPA ======
+    // A BR-282 divide a cidade: acima da rodovia (lado norte) R$ 7,00, abaixo (lado sul) R$ 5,00.
+    const TAXA_ACIMA_DA_BR = 7;
+    const TAXA_ABAIXO_DA_BR = 5;
+    // Longe deste ponto (centro de Bom Retiro) é interior: valor a consultar.
+    const CENTRO_CIDADE = [-27.8030, -49.4890];
+    const RAIO_CIDADE_METROS = 2500;
+    // Perto da rodovia o GPS pode errar o lado: a mensagem chega com aviso para conferir.
+    const MARGEM_BR_METROS = 40;
+    // Traçado da BR-282 em Bom Retiro (OpenStreetMap), de oeste para leste.
+    const LINHA_BR = [
+      [-27.8181200, -49.5529331], [-27.8185213, -49.5514507], [-27.8186582, -49.5501792],
+      [-27.8185510, -49.5493139], [-27.8180222, -49.5479959], [-27.8151544, -49.5433809],
+      [-27.8126665, -49.5395309], [-27.8088806, -49.5347740], [-27.8077604, -49.5332009],
+      [-27.8073618, -49.5317740], [-27.8075041, -49.5302505], [-27.8104829, -49.5197260],
+      [-27.8106632, -49.5185834], [-27.8106632, -49.5176446], [-27.8104307, -49.5163626],
+      [-27.8099729, -49.5151743], [-27.8090547, -49.5136750], [-27.8081698, -49.5123821],
+      [-27.8052208, -49.5081013], [-27.8025991, -49.5043597], [-27.8003286, -49.5009814],
+      [-27.8002515, -49.5008339], [-27.8001682, -49.5006496], [-27.7999841, -49.5001701],
+      [-27.7999346, -49.5000287], [-27.7998659, -49.4997945], [-27.7997874, -49.4994976],
+      [-27.7997390, -49.4992152], [-27.7996973, -49.4987559], [-27.7996915, -49.4985835],
+      [-27.7996903, -49.4982898], [-27.7997022, -49.4980216], [-27.7997330, -49.4977078],
+      [-27.7997781, -49.4974288], [-27.7998588, -49.4971392], [-27.7999442, -49.4968736],
+      [-27.8000710, -49.4965727], [-27.8001921, -49.4963117], [-27.8003533, -49.4960121],
+      [-27.8006438, -49.4955492], [-27.8008551, -49.4953080], [-27.8021008, -49.4936949],
+      [-27.8022896, -49.4934598], [-27.8027307, -49.4929034], [-27.8031200, -49.4923542],
+      [-27.8033475, -49.4919700], [-27.8036132, -49.4913370], [-27.8038422, -49.4905752],
+      [-27.8039264, -49.4901314], [-27.8039871, -49.4896692], [-27.8040072, -49.4894769],
+      [-27.8040237, -49.4892885], [-27.8040334, -49.4889893], [-27.8040271, -49.4887881],
+      [-27.8040209, -49.4885897], [-27.8040027, -49.4882814], [-27.8039916, -49.4881223],
+      [-27.8039218, -49.4877340], [-27.8037888, -49.4871956], [-27.8036346, -49.4867209],
+      [-27.8034863, -49.4863292], [-27.8032789, -49.4857812], [-27.8028506, -49.4846498],
+      [-27.8026600, -49.4841543], [-27.8022345, -49.4830478], [-27.8019606, -49.4823547],
+      [-27.8006204, -49.4789538], [-27.8002400, -49.4777804], [-27.8000828, -49.4770998],
+      [-27.7999689, -49.4762201], [-27.7999062, -49.4752738], [-27.7999371, -49.4743323],
+      [-27.8000913, -49.4729939], [-27.8003054, -49.4716267], [-27.8005148, -49.4706202],
+      [-27.8008529, -49.4695486], [-27.8013450, -49.4684416], [-27.8020451, -49.4672419],
+      [-27.8046977, -49.4637108], [-27.8053216, -49.4627559], [-27.8057345, -49.4619150],
+      [-27.8062135, -49.4606632], [-27.8063738, -49.4600791], [-27.8065364, -49.4592898],
+      [-27.8066336, -49.4584067], [-27.8066880, -49.4572622], [-27.8066445, -49.4565600],
+      [-27.8065553, -49.4557406], [-27.8064498, -49.4551130], [-27.8062196, -49.4542453],
+      [-27.8056834, -49.4524831], [-27.8000866, -49.4334340], [-27.7997330, -49.4315001],
+      [-27.7996132, -49.4296736], [-27.7996025, -49.4280535], [-27.7995513, -49.4212670],
+      [-27.7995120, -49.4206010], [-27.7992666, -49.4194216], [-27.7990673, -49.4188315],
+      [-27.7984979, -49.4177586], [-27.7977576, -49.4168467], [-27.7972641, -49.4163961],
+      [-27.7967801, -49.4160420], [-27.7963340, -49.4158060], [-27.7953280, -49.4154305],
+      [-27.7947300, -49.4153124], [-27.7941701, -49.4152695], [-27.7930976, -49.4153768],
+      [-27.7923573, -49.4155914], [-27.7898595, -49.4165246]
     ];
+
     const TAXA_CARTAO_CREDITO = 1.5;
 
     // ====== PIX ======
@@ -363,24 +395,43 @@
       return 2 * R * Math.asin(Math.sqrt(a));
     }
 
-    let alertaBairro = null; // null = tudo certo; senão { distancia, sugestao }
+    let zona = null; // { nome, taxa, pertoDaBR }
 
-    function conferirBairro() {
-      alertaBairro = null;
-      const el = $("alertaBairro");
-      el.hidden = true;
-      const b = bairroEscolhido();
-      if (!localizacao || !b || !b.centro || valorRadio("entrega") !== "Entrega") return;
-      const lat = Number(localizacao.lat), lng = Number(localizacao.lng);
-      const dist = distanciaMetros(lat, lng, b.centro[0], b.centro[1]);
-      if (dist <= b.raio) return;
-      // procura o bairro que combina com a localização
-      const sugestao = BAIRROS.find(x => x.centro && distanciaMetros(lat, lng, x.centro[0], x.centro[1]) <= x.raio);
-      alertaBairro = { distancia: dist, sugestao: sugestao ? sugestao.nome : null };
-      el.textContent = sugestao
-        ? `Sua localização parece ser do bairro ${sugestao.nome}, não ${b.nome}. Confira o bairro escolhido.`
-        : `Sua localização não parece ser do bairro ${b.nome}. Confira o bairro escolhido. A Binha vai conferir a taxa.`;
+    // Descobre de que lado da BR-282 o cliente está
+    function calcularZona(lat, lng) {
+      if (distanciaMetros(lat, lng, CENTRO_CIDADE[0], CENTRO_CIDADE[1]) > RAIO_CIDADE_METROS) {
+        return { nome: "Interior", taxa: null, pertoDaBR: false };
+      }
+      // converte para metros num plano local
+      const kx = 111320 * Math.cos(lat * Math.PI / 180), ky = 111320;
+      const px = lng * kx, py = lat * ky;
+      let melhor = { d: Infinity, lado: 0 };
+      for (let i = 0; i < LINHA_BR.length - 1; i++) {
+        const ax = LINHA_BR[i][1] * kx, ay = LINHA_BR[i][0] * ky;
+        const bx = LINHA_BR[i + 1][1] * kx, by = LINHA_BR[i + 1][0] * ky;
+        const dx = bx - ax, dy = by - ay;
+        const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)));
+        const cx = ax + t * dx, cy = ay + t * dy;
+        const d = Math.hypot(px - cx, py - cy);
+        if (d < melhor.d) melhor = { d, lado: dx * (py - ay) - dy * (px - ax) };
+      }
+      // linha vai de oeste para leste: lado esquerdo (positivo) = norte = acima da BR
+      const acima = melhor.lado > 0;
+      return {
+        nome: acima ? "acima da BR-282" : "abaixo da BR-282",
+        taxa: acima ? TAXA_ACIMA_DA_BR : TAXA_ABAIXO_DA_BR,
+        pertoDaBR: melhor.d < MARGEM_BR_METROS
+      };
+    }
+
+    function mostrarZona() {
+      const el = $("taxaResultado");
+      if (!zona) { el.hidden = true; return; }
       el.hidden = false;
+      el.classList.toggle("consultar", zona.taxa === null);
+      el.textContent = zona.taxa === null
+        ? "Você está fora da cidade (interior). O valor da entrega é combinado pelo WhatsApp."
+        : `Taxa de entrega: ${dinheiro(zona.taxa)}`;
     }
 
     // Tenta preencher o nome da rua a partir da localização (não é obrigatório funcionar)
@@ -419,9 +470,12 @@
         mapa.hidden = false;
         $("erro").textContent = "";
         preencherRua(localizacao.lat, localizacao.lng);
-        conferirBairro();
+        zona = calcularZona(Number(localizacao.lat), Number(localizacao.lng));
+        mostrarZona();
+        atualizarTotais();
       }, err => {
         localFalhou = true;
+        atualizarTotais();
         $("btnLocal").disabled = false;
         status.classList.remove("ok");
         status.textContent = err.code === 1
@@ -458,13 +512,7 @@
       const entrega = valorRadio("entrega");
       if (entrega === "Entrega") {
         m += "*Tipo:* ENTREGA\n";
-        m += "*Bairro:* " + bairroEscolhido().nome + "\n";
-        if (alertaBairro) {
-          const km = (alertaBairro.distancia / 1000).toFixed(1).replace(".", ",");
-          m += `⚠️ *ATENÇÃO: localização a ${km} km do bairro escolhido`
-            + (alertaBairro.sugestao ? ` (parece ser ${alertaBairro.sugestao})` : "")
-            + ". Conferir a taxa.*\n";
-        }
+        if (zona && zona.pertoDaBR) m += "⚠️ *Cliente bem perto da BR-282: conferir o lado e a taxa.*\n";
         m += "*Endereço:* " + $("endereco").value.trim() + "\n";
         m += "*Localização no mapa:* " + (localizacao ? linkMaps() : "cliente não enviou") + "\n";
       } else {
@@ -481,8 +529,7 @@
       if (itensEscolhidos().length === 0) return "Escolha pelo menos um item.";
       if (!$("nome").value.trim()) return "Digite seu nome.";
       if (valorRadio("entrega") !== "Entrega") return "";
-      if (!bairroEscolhido()) return "Escolha o seu bairro.";
-      if (!localizacao && !localFalhou) return "Toque em \"Localizar minha rua no mapa\" para o entregador achar você.";
+      if (!localizacao && !localFalhou) return "Toque em \"Localizar minha casa no mapa\" para calcular a entrega.";
       if (!$("endereco").value.trim()) return "Digite o endereço (rua, número e bairro).";
       return "";
     }
@@ -493,13 +540,13 @@
       const taxaCartao = valorRadio("pagamento") === "Cartão de crédito" ? TAXA_CARTAO_CREDITO : 0;
       let taxaEntrega = 0, textoEntrega = "", nomeBairro = "";
       if (ehEntrega) {
-        const b = bairroEscolhido();
-        if (b) {
-          taxaEntrega = b.taxa;
-          nomeBairro = b.nome;
-          textoEntrega = b.taxa === null ? "A consultar" : dinheiro(b.taxa);
+        if (zona) {
+          taxaEntrega = zona.taxa; nomeBairro = zona.nome;
+          textoEntrega = zona.taxa === null ? "A consultar" : dinheiro(zona.taxa);
+        } else if (localFalhou) {
+          taxaEntrega = null; nomeBairro = "sem localização"; textoEntrega = "A consultar";
         } else {
-          textoEntrega = "Escolha o bairro";
+          textoEntrega = "Localize no mapa";
         }
       }
       const soma = subtotal + (taxaEntrega || 0) + taxaCartao;
@@ -507,29 +554,14 @@
       return { subtotal, ehEntrega, taxaEntrega, textoEntrega, nomeBairro, taxaCartao, textoTotal };
     }
 
-    function bairroEscolhido() {
-      const v = $("bairro").value;
-      return v === "" ? null : BAIRROS[Number(v)];
-    }
-
     function atualizarTotais() {
       const t = calcularTotais();
-      const b = bairroEscolhido();
-      $("avisoInterior").hidden = !(t.ehEntrega && b && b.taxa === null);
       $("subtotalModal").textContent = dinheiro(t.subtotal);
       $("linhaTaxa").hidden = !t.ehEntrega;
       $("taxaModal").textContent = t.textoEntrega;
       $("linhaCartao").hidden = !t.taxaCartao;
       $("totalModal").textContent = t.textoTotal;
     }
-
-    BAIRROS.forEach((b, i) => {
-      const op = document.createElement("option");
-      op.value = String(i);
-      op.textContent = b.nome + " - " + (b.taxa === null ? "consultar valor" : dinheiro(b.taxa));
-      $("bairro").appendChild(op);
-    });
-    $("bairro").addEventListener("change", () => { atualizarTotais(); conferirBairro(); $("erro").textContent = ""; });
 
     // ====== EVENTOS ======
     montarCardapio();
@@ -545,7 +577,6 @@
       const ehEntrega = valorRadio("entrega") === "Entrega";
       $("campoEntrega").hidden = !ehEntrega;
       $("avisoRetirada").hidden = ehEntrega;
-      conferirBairro();
       $("erro").textContent = "";
       atualizarTotais();
     }
