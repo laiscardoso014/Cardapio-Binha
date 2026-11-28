@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cardápio | Binha Hamburgueria Artesanal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <header class="topo">
+    <div class="marca">
+      <span class="marca-nome">BINHA</span>
+      <span class="marca-sub">HAMBURGUERIA ARTESANAL</span>
+    </div>
+    <span class="topo-titulo">CARDÁPIO</span>
+  </header>
+
+  <nav class="categorias" id="categorias" aria-label="Categorias do cardápio"></nav>
+
+  <main id="cardapio" class="cardapio"></main>
+
+  <!-- Barra do carrinho -->
+  <div class="barra-carrinho" id="barraCarrinho" hidden>
+    <div>
+      <strong id="barraQtd">0 itens</strong>
+      <span id="barraTotal">R$ 0,00</span>
+    </div>
+    <button type="button" class="btn btn-amarelo" id="abrirCarrinho">Ver pedido</button>
+  </div>
+
+  <!-- Janela do pedido -->
+  <div class="fundo-modal" id="modal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="tituloModal">
+      <div class="modal-topo">
+        <h2 id="tituloModal">Seu pedido</h2>
+        <button type="button" class="fechar" id="fecharModal" aria-label="Fechar">&times;</button>
+      </div>
+
+      <!-- Passo 1: itens e dados -->
+      <form id="formPedido" novalidate>
+        <ul class="lista-pedido" id="listaPedido"></ul>
+        <p class="total-linha">Total: <strong id="totalModal">R$ 0,00</strong></p>
+
+        <label>Seu nome
+          <input type="text" id="nome" required autocomplete="name">
+        </label>
+
+        <fieldset>
+          <legend>Como vai receber?</legend>
+          <label class="opcao"><input type="radio" name="entrega" value="Entrega" checked> Entrega</label>
+          <label class="opcao"><input type="radio" name="entrega" value="Retirada no local"> Retirar no local</label>
+        </fieldset>
+
+        <label id="campoEndereco">Endereço completo (rua, número, bairro, referência)
+          <textarea id="endereco" rows="2" autocomplete="street-address"></textarea>
+        </label>
+
+        <fieldset>
+          <legend>Forma de pagamento</legend>
+          <label class="opcao"><input type="radio" name="pagamento" value="Pix" checked> Pix</label>
+          <label class="opcao"><input type="radio" name="pagamento" value="Cartão"> Cartão</label>
+          <label class="opcao"><input type="radio" name="pagamento" value="Dinheiro"> Dinheiro</label>
+        </fieldset>
+
+        <label id="campoTroco" hidden>Troco para quanto? (deixe vazio se não precisar)
+          <input type="text" id="troco" inputmode="decimal" placeholder="Ex.: 100">
+        </label>
+
+        <label>Observações (opcional)
+          <textarea id="obs" rows="2" placeholder="Ex.: sem cebola, com cebola caramelizada..."></textarea>
+        </label>
+
+        <p class="erro" id="erro" role="alert"></p>
+        <button type="submit" class="btn btn-amarelo btn-largo">Revisar pedido</button>
+      </form>
+
+      <!-- Passo 2: confirmação -->
+      <div id="confirmacao" hidden>
+        <p class="aviso">Confira seu pedido antes de enviar:</p>
+        <pre class="resumo" id="resumo"></pre>
+        <div class="acoes">
+          <button type="button" class="btn btn-escuro" id="voltar">Voltar e editar</button>
+          <button type="button" class="btn btn-verde" id="confirmar">Confirmar e enviar no WhatsApp</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="rodape">
+    <p>Pedidos pelo WhatsApp <strong>(49) 99812-8840</strong></p>
+  </footer>
+
+  <script>
+    // ====== CONFIGURAÇÃO ======
+    // Número da hamburgueria: 55 (Brasil) + DDD + número, só dígitos
+    const WHATSAPP = "5549998128840";
+
+    // ====== CARDÁPIO ======
+    // Para mudar um preço ou item, edite só esta lista.
+    const CARDAPIO = [
+      { categoria: "Lanches", itens: [
+        { nome: "Classic Burger", preco: 20, desc: "Hambúrguer de carne, presunto, queijo, tomate, alface, cebola roxa, pickles e molho caseiro." },
+        { nome: "Peperone Burger", preco: 25, desc: "Hambúrguer de carne, calabresa, presunto, queijo, tomate, alface, cebola roxa, pickles e molho caseiro." },
+        { nome: "Bacon Burger", preco: 27, desc: "Hambúrguer de carne, bacon, presunto, queijo, tomate, alface, cebola roxa, pickles e molho caseiro." },
+        { nome: "Sausage Burger", preco: 23, desc: "Hambúrguer de carne, salsicha, presunto, queijo, tomate, alface, cebola roxa, pickles e molho caseiro." },
+        { nome: "Keat Burger", preco: 15, desc: "Hambúrguer de carne, queijo, presunto e molho caseiro." },
+        { nome: "Chicken Burger", preco: 25, desc: "Hambúrguer de carne, filé de frango, presunto, queijo, tomate, alface, cebola roxa, pickles e molho caseiro." },
+        { nome: "Egg Burger", preco: 23, desc: "Hambúrguer de carne, ovo, presunto, queijo, tomate, alface, cebola roxa, pickles e molho caseiro." },
+        { nome: "Binha Burger", preco: 40, desc: "Hambúrguer de carne, bacon, calabresa, frango, ovo, presunto, queijo, tomate, alface, cebola roxa, pickles e molho caseiro.", destaque: true },
+        { nome: "Adicional", preco: 5, desc: "Diga nas observações qual adicional quer. Temos cebola caramelizada na manteiga!" }
+      ]},
+      { categoria: "Refrigerantes", itens: [
+        { nome: "Coca-Cola 350 ml", preco: 7 },
+        { nome: "Coca-Cola Zero 350 ml", preco: 7 },
+        { nome: "Pureza 350 ml", preco: 5 },
+        { nome: "Fanta 350 ml", preco: 6 },
+        { nome: "Schweppes Citrus 350 ml", preco: 6 },
+        { nome: "Coca-Cola Zero 600 ml", preco: 9 },
+        { nome: "Coca-Cola 1,5 L", preco: 13 },
+        { nome: "Coca-Cola 2 L", preco: 15 },
+        { nome: "Fanta Laranja 2 L", preco: 12 },
+        { nome: "Fanta Uva 2 L", preco: 12 },
+        { nome: "Sprite 2 L", preco: 12 }
+      ]},
+      { categoria: "Sucos", itens: [
+        { nome: "Del Valle Pêssego", preco: 6 },
+        { nome: "Del Valle Uva", preco: 6 }
+      ]},
+      { categoria: "Água mineral", itens: [
+        { nome: "Água com gás", preco: 3 },
+        { nome: "Água sem gás", preco: 2.5 }
+      ]},
+      { categoria: "Energéticos", itens: [
+        { nome: "Monster Tradicional 473 ml", preco: 14 },
+        { nome: "Monster sem açúcar 473 ml", preco: 15 },
+        { nome: "Energético 2 L", preco: 12 }
+      ]},
+      { categoria: "Cervejas", maior18: true, itens: [
+        { nome: "Original lata 350 ml", preco: 7 },
+        { nome: "Brahma lata 350 ml", preco: 7 },
+        { nome: "Brahma Zero lata 350 ml", preco: 6 },
+        { nome: "Subzero lata 350 ml", preco: 6 },
+        { nome: "Skol lata 350 ml", preco: 5 }
+      ]},
+      { categoria: "Doses", maior18: true, itens: [
+        { nome: "Dose Smirnoff 400 ml", preco: 9 },
+        { nome: "Dose Smirnoff 500 ml", preco: 11 },
+        { nome: "Dose Passaport 400 ml", preco: 10 },
+        { nome: "Dose Passaport 500 ml", preco: 13 },
+        { nome: "Dose White Horse 400 ml", preco: 16 },
+        { nome: "Dose White Horse 500 ml", preco: 20 },
+        { nome: "Dose Absolut 400 ml", preco: 18 },
+        { nome: "Dose Absolut 500 ml", preco: 22 }
+      ]},
+      { categoria: "Cigarros", maior18: true, itens: [
+        { nome: "Cigarro Hotmans (maço)", preco: 13 },
+        { nome: "Cigarro Kente (maço)", preco: 11 },
+        { nome: "Cigarro Classic (maço)", preco: 7 },
+        { nome: "Cigarro Gudan (unidade)", preco: 2 }
+      ]},
+      { categoria: "Doces", itens: [
+        { nome: "Chiclete (unidade)", preco: 1 },
+        { nome: "Halls", preco: 3 },
+        { nome: "Trident", preco: 5 },
+        { nome: "Trento", preco: 5 },
+        { nome: "Chocolate Lacta 28 g", preco: 6 }
+      ]},
+      { categoria: "Gelo", itens: [
+        { nome: "Gelo saborizado (unidade)", preco: 3 },
+        { nome: "Gelo (pacote)", preco: 10 }
+      ]}
+    ];
+
+    // ====== LÓGICA ======
+    const carrinho = {}; // id -> quantidade
+    const itensPorId = {};
+    const dinheiro = v => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+    const slug = t => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-");
+    const $ = id => document.getElementById(id);
+
+    function montarCardapio() {
+      const nav = $("categorias");
+      const main = $("cardapio");
+      CARDAPIO.forEach(cat => {
+        const idCat = "cat-" + slug(cat.categoria);
+        const link = document.createElement("a");
+        link.href = "#" + idCat;
+        link.textContent = cat.categoria;
+        nav.appendChild(link);
+
+        const sec = document.createElement("section");
+        sec.className = "secao" + (cat.categoria === "Lanches" ? " secao-lanches" : "");
+        sec.id = idCat;
+        const h2 = document.createElement("h2");
+        h2.textContent = cat.categoria;
+        sec.appendChild(h2);
+        if (cat.maior18) {
+          const aviso = document.createElement("p");
+          aviso.className = "aviso-18";
+          aviso.textContent = "Venda proibida para menores de 18 anos.";
+          sec.appendChild(aviso);
+        }
+
+        const lista = document.createElement("div");
+        lista.className = "itens";
+        cat.itens.forEach(item => {
+          const id = slug(cat.categoria + "-" + item.nome);
+          itensPorId[id] = { ...item, categoria: cat.categoria };
+          carrinho[id] = 0;
+
+          const el = document.createElement("article");
+          el.className = "item" + (item.destaque ? " destaque" : "");
+          el.innerHTML = `
+            <div class="item-info">
+              <h3></h3>
+              ${item.desc ? "<p></p>" : ""}
+              <span class="preco">${dinheiro(item.preco)}</span>
+            </div>
+            <div class="qtd">
+              <button type="button" class="menos" aria-label="Tirar um">&minus;</button>
+              <span class="num" aria-live="polite">0</span>
+              <button type="button" class="mais" aria-label="Adicionar um">+</button>
+            </div>`;
+          el.querySelector("h3").textContent = item.nome;
+          if (item.desc) el.querySelector("p").textContent = item.desc;
+          el.querySelector(".menos").setAttribute("aria-label", "Tirar um " + item.nome);
+          el.querySelector(".mais").setAttribute("aria-label", "Adicionar um " + item.nome);
+          el.querySelector(".mais").addEventListener("click", () => mudar(id, 1));
+          el.querySelector(".menos").addEventListener("click", () => mudar(id, -1));
+          el.dataset.id = id;
+          lista.appendChild(el);
+        });
+        sec.appendChild(lista);
+        main.appendChild(sec);
+      });
+    }
+
+    function mudar(id, delta) {
+      carrinho[id] = Math.max(0, carrinho[id] + delta);
+      atualizar();
+    }
+
+    function itensEscolhidos() {
+      return Object.keys(carrinho).filter(id => carrinho[id] > 0)
+        .map(id => ({ id, ...itensPorId[id], qtd: carrinho[id], subtotal: itensPorId[id].preco * carrinho[id] }));
+    }
+
+    function atualizar() {
+      document.querySelectorAll(".item").forEach(el => {
+        const q = carrinho[el.dataset.id];
+        el.querySelector(".num").textContent = q;
+        el.classList.toggle("no-carrinho", q > 0);
+      });
+      const escolhidos = itensEscolhidos();
+      const qtd = escolhidos.reduce((s, i) => s + i.qtd, 0);
+      const total = escolhidos.reduce((s, i) => s + i.subtotal, 0);
+      $("barraCarrinho").hidden = qtd === 0;
+      $("barraQtd").textContent = qtd + (qtd === 1 ? " item" : " itens");
+      $("barraTotal").textContent = dinheiro(total);
+      $("totalModal").textContent = dinheiro(total);
+
+      const ul = $("listaPedido");
+      ul.innerHTML = "";
+      escolhidos.forEach(i => {
+        const li = document.createElement("li");
+        li.innerHTML = `<span class="li-nome"></span>
+          <span class="qtd pequena">
+            <button type="button" class="menos" aria-label="Tirar um">&minus;</button>
+            <span class="num">${i.qtd}</span>
+            <button type="button" class="mais" aria-label="Adicionar um">+</button>
+          </span>
+          <span class="li-preco">${dinheiro(i.subtotal)}</span>`;
+        li.querySelector(".li-nome").textContent = i.nome;
+        li.querySelector(".mais").addEventListener("click", () => mudar(i.id, 1));
+        li.querySelector(".menos").addEventListener("click", () => mudar(i.id, -1));
+        ul.appendChild(li);
+      });
+      if (qtd === 0 && !$("modal").hidden) fecharModal();
+    }
+
+    function abrirModal() {
+      $("formPedido").hidden = false;
+      $("confirmacao").hidden = true;
+      $("erro").textContent = "";
+      $("modal").hidden = false;
+      document.body.classList.add("travado");
+    }
+    function fecharModal() {
+      $("modal").hidden = true;
+      document.body.classList.remove("travado");
+    }
+
+    function valorRadio(nome) {
+      return document.querySelector(`input[name="${nome}"]:checked`).value;
+    }
+
+    function montarMensagem() {
+      const escolhidos = itensEscolhidos();
+      const total = escolhidos.reduce((s, i) => s + i.subtotal, 0);
+      const entrega = valorRadio("entrega");
+      const pagamento = valorRadio("pagamento");
+      const troco = $("troco").value.trim();
+      const obs = $("obs").value.trim();
+
+      let m = "*PEDIDO CONFIRMADO - BINHA HAMBURGUERIA*\n\n";
+      m += "*Cliente:* " + $("nome").value.trim() + "\n\n";
+      m += "*Itens:*\n";
+      escolhidos.forEach(i => { m += `${i.qtd}x ${i.nome} - ${dinheiro(i.subtotal)}\n`; });
+      m += `\n*Total: ${dinheiro(total)}*\n\n`;
+      m += "*Recebimento:* " + entrega + "\n";
+      if (entrega === "Entrega") m += "*Endereço:* " + $("endereco").value.trim() + "\n";
+      m += "*Pagamento:* " + pagamento;
+      if (pagamento === "Dinheiro" && troco) m += " (troco para R$ " + troco + ")";
+      m += "\n";
+      if (obs) m += "*Observações:* " + obs + "\n";
+      return m;
+    }
+
+    function validar() {
+      if (itensEscolhidos().length === 0) return "Escolha pelo menos um item.";
+      if (!$("nome").value.trim()) return "Digite seu nome.";
+      if (valorRadio("entrega") === "Entrega" && !$("endereco").value.trim()) return "Digite o endereço de entrega.";
+      return "";
+    }
+
+    // ====== EVENTOS ======
+    montarCardapio();
+    atualizar();
+
+    $("abrirCarrinho").addEventListener("click", abrirModal);
+    $("fecharModal").addEventListener("click", fecharModal);
+    $("modal").addEventListener("click", e => { if (e.target === $("modal")) fecharModal(); });
+    document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("modal").hidden) fecharModal(); });
+
+    document.querySelectorAll('input[name="entrega"]').forEach(r =>
+      r.addEventListener("change", () => { $("campoEndereco").hidden = valorRadio("entrega") !== "Entrega"; }));
+    document.querySelectorAll('input[name="pagamento"]').forEach(r =>
+      r.addEventListener("change", () => { $("campoTroco").hidden = valorRadio("pagamento") !== "Dinheiro"; }));
+
+    $("formPedido").addEventListener("submit", e => {
+      e.preventDefault();
+      const erro = validar();
+      $("erro").textContent = erro;
+      if (erro) return;
+      $("resumo").textContent = montarMensagem().replace(/\*/g, "");
+      $("formPedido").hidden = true;
+      $("confirmacao").hidden = false;
+    });
+
+    $("voltar").addEventListener("click", () => {
+      $("formPedido").hidden = false;
+      $("confirmacao").hidden = true;
+    });
+
+    $("confirmar").addEventListener("click", () => {
+      const url = "https://wa.me/" + WHATSAPP + "?text=" + encodeURIComponent(montarMensagem());
+      window.open(url, "_blank");
+    });
+  </script>
+</body>
+</html>
