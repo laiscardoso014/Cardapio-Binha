@@ -86,7 +86,7 @@
 
         <div class="info-pix" id="infoPix">
           <p class="bloco-titulo">Pague com Pix</p>
-          <p class="bloco-ajuda">Faça o Pix pelo QR Code ou pela chave e envie o comprovante na conversa do WhatsApp.</p>
+          <p class="bloco-ajuda">Pague pelo código copia e cola (já vai com o valor do pedido), pelo QR Code ou pela chave. Depois envie o comprovante no WhatsApp.</p>
           <img src="pix-qrcode.png" alt="QR Code Pix da Binha Hamburgueria" class="qr-pix" width="200" height="200">
           <p class="chave-pix">Chave Pix (celular): <strong>(49) 99812-8840</strong></p>
           <button type="button" class="btn btn-escuro btn-largo" id="btnCopiarChave">Copiar chave Pix</button>
@@ -256,9 +256,27 @@
     const TAXA_CARTAO_CREDITO = 1.5;
 
     // ====== PIX ======
-    const PIX_CHAVE = "49998128840";
-    // Código "copia e cola" do QR Code (o mesmo que está na imagem pix-qrcode.png)
-    const PIX_COPIA_E_COLA = "00020101021126790014BR.GOV.BCB.PIX2557pix-qr.mercadopago.com/instore/ol/v2/rYksz51HCDzWthqe521L5204000053039865802BR5911Luiza Silva6009SAO PAULO62080504mpis6304CACA";
+    const PIX_CHAVE = "49998128840";            // chave mostrada e copiada
+    const PIX_CHAVE_CODIGO = "+5549998128840";  // a mesma chave no formato do código Pix
+    const PIX_NOME = "BINHA HAMBURGUERIA";       // até 25 letras, sem acento
+    const PIX_CIDADE = "BOM RETIRO";             // até 15 letras, sem acento
+
+    // Monta o código Pix "copia e cola" (padrão do Banco Central), com o valor do pedido quando houver
+    function codigoPix(valor) {
+      const campo = (id, v) => id + String(v.length).padStart(2, "0") + v;
+      let p = campo("00", "01")
+        + campo("26", campo("00", "br.gov.bcb.pix") + campo("01", PIX_CHAVE_CODIGO))
+        + campo("52", "0000") + campo("53", "986")
+        + (valor ? campo("54", valor.toFixed(2)) : "")
+        + campo("58", "BR") + campo("59", PIX_NOME) + campo("60", PIX_CIDADE)
+        + campo("62", campo("05", "***")) + "6304";
+      let crc = 0xFFFF;
+      for (const byte of new TextEncoder().encode(p)) {
+        crc ^= byte << 8;
+        for (let i = 0; i < 8; i++) crc = (crc & 0x8000) ? ((crc << 1) ^ 0x1021) & 0xFFFF : (crc << 1) & 0xFFFF;
+      }
+      return p + crc.toString(16).toUpperCase().padStart(4, "0");
+    }
 
     // ====== LÓGICA ======
     const carrinho = {}; // id -> quantidade
@@ -603,7 +621,14 @@
       setTimeout(() => { $("pixStatus").textContent = ""; }, 3000);
     }
     $("btnCopiarChave").addEventListener("click", () => copiar(PIX_CHAVE, "Chave Pix copiada! Cole no app do seu banco."));
-    $("btnCopiaCola").addEventListener("click", () => copiar(PIX_COPIA_E_COLA, "Código copiado! No app do banco, escolha Pix copia e cola."));
+    $("btnCopiaCola").addEventListener("click", () => {
+      const t = calcularTotais();
+      const total = t.subtotal + (t.taxaEntrega || 0) + t.taxaCartao;
+      const comValor = t.taxaEntrega !== null && total > 0;
+      copiar(codigoPix(comValor ? total : 0), comValor
+        ? `Código copiado com o valor de ${dinheiro(total)}! No app do banco, escolha Pix copia e cola.`
+        : "Código copiado! No app do banco, escolha Pix copia e cola e digite o valor.");
+    });
 
     $("formPedido").addEventListener("submit", e => {
       e.preventDefault();
