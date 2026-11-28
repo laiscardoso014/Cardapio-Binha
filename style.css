@@ -330,3 +330,14 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
 /* ---------- Rodapé ---------- */
 .rodape { text-align: center; color: var(--texto-suave); padding: 8px 20px 24px; font-size: 15px; }
 .rodape strong { color: var(--amarelo); }
+
+#campoEntrega[hidden], .aviso-retirada[hidden] { display: none; }
+.aviso-retirada {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--card);
+  border: 1px solid var(--amarelo);
+  font-size: 15px;
+  line-height: 1.4;
+}

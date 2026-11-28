@@ -49,6 +49,13 @@
           <input type="text" id="nome" required autocomplete="name">
         </label>
 
+        <fieldset>
+          <legend>Como vai receber?</legend>
+          <label class="opcao"><input type="radio" name="entrega" value="Entrega" checked> Entrega</label>
+          <label class="opcao"><input type="radio" name="entrega" value="Retirada"> Retirar no local</label>
+        </fieldset>
+
+        <div id="campoEntrega">
         <div class="bloco-local">
           <p class="bloco-titulo">Localize sua rua no mapa</p>
           <p class="bloco-ajuda">Toque no botão e permita a localização. Assim o entregador chega certinho.</p>
@@ -58,8 +65,11 @@
         </div>
 
         <label>Endereço (rua, número, bairro e ponto de referência)
-          <textarea id="endereco" rows="2" autocomplete="street-address" required></textarea>
+          <textarea id="endereco" rows="2" autocomplete="street-address"></textarea>
         </label>
+        </div>
+
+        <p class="aviso-retirada" id="avisoRetirada" hidden>Você vai retirar o pedido na Binha. Avisaremos pelo WhatsApp quando estiver pronto.</p>
 
         <fieldset>
           <legend>Forma de pagamento</legend>
@@ -354,8 +364,14 @@
       m += "*Itens:*\n";
       escolhidos.forEach(i => { m += `${i.qtd}x ${i.nome} - ${dinheiro(i.subtotal)}\n`; });
       m += `\n*Total: ${dinheiro(total)}*\n\n`;
-      m += "*Endereço:* " + $("endereco").value.trim() + "\n";
-      m += "*Localização no mapa:* " + (localizacao ? linkMaps() : "cliente não enviou") + "\n";
+      const entrega = valorRadio("entrega");
+      if (entrega === "Entrega") {
+        m += "*Tipo:* ENTREGA\n";
+        m += "*Endereço:* " + $("endereco").value.trim() + "\n";
+        m += "*Localização no mapa:* " + (localizacao ? linkMaps() : "cliente não enviou") + "\n";
+      } else {
+        m += "*Tipo:* RETIRADA NO LOCAL\n";
+      }
       m += "*Pagamento:* " + pagamento;
       if (pagamento === "Dinheiro" && troco) m += " (troco para R$ " + troco + ")";
       m += "\n";
@@ -366,6 +382,7 @@
     function validar() {
       if (itensEscolhidos().length === 0) return "Escolha pelo menos um item.";
       if (!$("nome").value.trim()) return "Digite seu nome.";
+      if (valorRadio("entrega") !== "Entrega") return "";
       if (!localizacao && !localFalhou) return "Toque em \"Localizar minha rua no mapa\" para o entregador achar você.";
       if (!$("endereco").value.trim()) return "Digite o endereço (rua, número e bairro).";
       return "";
@@ -380,6 +397,14 @@
     $("modal").addEventListener("click", e => { if (e.target === $("modal")) fecharModal(); });
     document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("modal").hidden) fecharModal(); });
     $("btnLocal").addEventListener("click", localizar);
+
+    function mostrarEntrega() {
+      const ehEntrega = valorRadio("entrega") === "Entrega";
+      $("campoEntrega").hidden = !ehEntrega;
+      $("avisoRetirada").hidden = ehEntrega;
+      $("erro").textContent = "";
+    }
+    document.querySelectorAll('input[name="entrega"]').forEach(r => r.addEventListener("change", mostrarEntrega));
 
     document.querySelectorAll('input[name="pagamento"]').forEach(r =>
       r.addEventListener("change", () => { $("campoTroco").hidden = valorRadio("pagamento") !== "Dinheiro"; }));
@@ -401,6 +426,7 @@
       Object.keys(carrinho).forEach(id => { carrinho[id] = 0; });
       $("formPedido").reset();
       $("campoTroco").hidden = true;
+      mostrarEntrega();
       fecharModal();
       atualizar();
       window.scrollTo({ top: 0, behavior: "smooth" });
