@@ -252,12 +252,15 @@ h1, h2, h3 { margin: 0; }
 }
 .li-nome { flex: 1; min-width: 0; }
 .li-preco { font-weight: 900; white-space: nowrap; min-width: 76px; text-align: right; }
-.total-linha { text-align: right; font-size: 18px; margin: 12px 0 18px; }
+.totais { margin: 12px 0 18px; }
+.totais p { display: flex; justify-content: space-between; margin: 0 0 4px; font-size: 15px; color: var(--texto-suave); }
+.totais p[hidden] { display: none; }
+.totais .total-linha { margin-top: 8px; font-size: 18px; color: var(--texto); font-weight: 800; align-items: baseline; }
 .total-linha strong { color: var(--amarelo); font-size: 22px; }
 
 form label { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; font-weight: 800; font-size: 15px; }
 form label[hidden] { display: none; }
-input[type="text"], textarea {
+input[type="text"], textarea, select {
   font-family: inherit;
   font-size: 16px;
   padding: 12px;
@@ -267,7 +270,7 @@ input[type="text"], textarea {
   color: var(--texto);
   resize: vertical;
 }
-input[type="text"]:focus, textarea:focus { outline: 2px solid var(--amarelo); border-color: var(--amarelo); }
+input[type="text"]:focus, textarea:focus, select:focus { outline: 2px solid var(--amarelo); border-color: var(--amarelo); }
 ::placeholder { color: #8A96A8; }
 
 fieldset { border: none; padding: 0; margin: 0 0 14px; display: flex; flex-wrap: wrap; gap: 8px; }
@@ -341,3 +344,7 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
   font-size: 15px;
   line-height: 1.4;
 }
+
+select { min-height: 46px; cursor: pointer; }
+.aviso-interior { margin: -6px 0 14px; font-size: 14px; color: var(--amarelo); }
+.aviso-interior[hidden] { display: none; }
