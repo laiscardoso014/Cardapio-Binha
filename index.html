@@ -90,6 +90,16 @@
           <label class="opcao"><input type="radio" name="pagamento" value="Dinheiro"> Dinheiro</label>
         </fieldset>
 
+        <div class="info-pix" id="infoPix">
+          <p class="bloco-titulo">Pague com Pix</p>
+          <p class="bloco-ajuda">Faça o Pix pelo QR Code ou pela chave e envie o comprovante na conversa do WhatsApp.</p>
+          <img src="pix-qrcode.png" alt="QR Code Pix da Binha Hamburgueria" class="qr-pix" width="200" height="200">
+          <p class="chave-pix">Chave Pix (celular): <strong>(49) 99812-8840</strong></p>
+          <button type="button" class="btn btn-escuro btn-largo" id="btnCopiarChave">Copiar chave Pix</button>
+          <button type="button" class="btn btn-escuro btn-largo" id="btnCopiaCola">Copiar código Pix (copia e cola)</button>
+          <p class="local-status ok" id="pixStatus" role="status"></p>
+        </div>
+
         <label id="campoTroco" hidden>Troco para quanto? (deixe vazio se não precisar)
           <input type="text" id="troco" inputmode="decimal" placeholder="Ex.: 100">
         </label>
@@ -208,6 +218,11 @@
       { nome: "Interior", taxa: null }
     ];
     const TAXA_CARTAO_CREDITO = 1.5;
+
+    // ====== PIX ======
+    const PIX_CHAVE = "49998128840";
+    // Código "copia e cola" do QR Code (o mesmo que está na imagem pix-qrcode.png)
+    const PIX_COPIA_E_COLA = "00020101021126790014BR.GOV.BCB.PIX2557pix-qr.mercadopago.com/instore/ol/v2/rYksz51HCDzWthqe521L5204000053039865802BR5911Luiza Silva6009SAO PAULO62080504mpis6304CACA";
 
     // ====== LÓGICA ======
     const carrinho = {}; // id -> quantidade
@@ -416,7 +431,7 @@
       } else {
         m += "*Tipo:* RETIRADA NO LOCAL\n";
       }
-      m += "*Pagamento:* " + pagamento;
+      m += "*Pagamento:* " + pagamento + (pagamento === "Pix" ? " (vou enviar o comprovante)" : "");
       if (pagamento === "Dinheiro" && troco) m += " (troco para R$ " + troco + ")";
       m += "\n";
       if (obs) m += "*Observações:* " + obs + "\n";
@@ -497,7 +512,27 @@
     document.querySelectorAll('input[name="entrega"]').forEach(r => r.addEventListener("change", mostrarEntrega));
 
     document.querySelectorAll('input[name="pagamento"]').forEach(r =>
-      r.addEventListener("change", () => { $("campoTroco").hidden = valorRadio("pagamento") !== "Dinheiro"; atualizarTotais(); }));
+      r.addEventListener("change", mostrarPagamento));
+
+    function mostrarPagamento() {
+      $("campoTroco").hidden = valorRadio("pagamento") !== "Dinheiro";
+      $("infoPix").hidden = valorRadio("pagamento") !== "Pix";
+      atualizarTotais();
+    }
+
+    async function copiar(texto, aviso) {
+      try {
+        await navigator.clipboard.writeText(texto);
+      } catch (e) {
+        const t = document.createElement("textarea");
+        t.value = texto; document.body.appendChild(t); t.select();
+        document.execCommand("copy"); t.remove();
+      }
+      $("pixStatus").textContent = aviso;
+      setTimeout(() => { $("pixStatus").textContent = ""; }, 3000);
+    }
+    $("btnCopiarChave").addEventListener("click", () => copiar(PIX_CHAVE, "Chave Pix copiada! Cole no app do seu banco."));
+    $("btnCopiaCola").addEventListener("click", () => copiar(PIX_COPIA_E_COLA, "Código copiado! No app do banco, escolha Pix copia e cola."));
 
     $("formPedido").addEventListener("submit", e => {
       e.preventDefault();
@@ -515,7 +550,7 @@
     $("novoPedido").addEventListener("click", () => {
       Object.keys(carrinho).forEach(id => { carrinho[id] = 0; });
       $("formPedido").reset();
-      $("campoTroco").hidden = true;
+      mostrarPagamento();
       mostrarEntrega();
       fecharModal();
       atualizar();

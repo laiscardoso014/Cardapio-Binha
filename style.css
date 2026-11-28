@@ -361,3 +361,20 @@ select { min-height: 46px; cursor: pointer; }
 .taxa-resultado.consultar { background: rgba(255, 196, 61, .12); border-color: var(--amarelo); }
 .taxa-resultado[hidden] { display: none; }
 .opcao small { font-weight: 700; color: var(--texto-suave); }
+
+/* ---------- Pix ---------- */
+.info-pix {
+  background: var(--card);
+  border: 1px solid var(--borda);
+  border-radius: 12px;
+  padding: 14px;
+  margin-bottom: 14px;
+  text-align: center;
+}
+.info-pix[hidden] { display: none; }
+.info-pix .bloco-titulo, .info-pix .bloco-ajuda { text-align: left; }
+.qr-pix { display: block; margin: 12px auto; width: 200px; height: 200px; background: #fff; border-radius: 8px; padding: 8px; }
+.chave-pix { margin: 0 0 10px; font-size: 15px; }
+.chave-pix strong { color: var(--amarelo); }
+.info-pix .btn { margin-bottom: 8px; }
+.info-pix .local-status { text-align: center; }
