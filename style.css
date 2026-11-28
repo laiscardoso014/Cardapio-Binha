@@ -348,3 +348,16 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
 select { min-height: 46px; cursor: pointer; }
 .aviso-interior { margin: -6px 0 14px; font-size: 14px; color: var(--amarelo); }
 .aviso-interior[hidden] { display: none; }
+
+.taxa-resultado {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(31, 168, 85, .15);
+  border: 1px solid var(--verde);
+  font-size: 15px;
+  font-weight: 800;
+}
+.taxa-resultado.consultar { background: rgba(255, 196, 61, .12); border-color: var(--amarelo); }
+.taxa-resultado[hidden] { display: none; }
+.opcao small { font-weight: 700; color: var(--texto-suave); }

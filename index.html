@@ -45,7 +45,8 @@
         <ul class="lista-pedido" id="listaPedido"></ul>
         <div class="totais">
           <p><span>Subtotal</span><span id="subtotalModal">R$ 0,00</span></p>
-          <p id="linhaTaxa"><span>Entrega</span><span id="taxaModal">Escolha o bairro</span></p>
+          <p id="linhaTaxa"><span>Entrega</span><span id="taxaModal">Localize no mapa</span></p>
+          <p id="linhaCartao" hidden><span>Taxa do cartão de crédito</span><span id="taxaCartaoModal">R$ 1,50</span></p>
           <p class="total-linha"><span>Total</span><strong id="totalModal">R$ 0,00</strong></p>
         </div>
 
@@ -60,18 +61,12 @@
         </fieldset>
 
         <div id="campoEntrega">
-        <label>Bairro da entrega
-          <select id="bairro">
-            <option value="">Escolha o bairro</option>
-          </select>
-        </label>
-        <p class="aviso-interior" id="avisoInterior" hidden>Para o interior, o valor da entrega é combinado pelo WhatsApp depois do pedido.</p>
-
         <div class="bloco-local">
           <p class="bloco-titulo">Localize sua rua no mapa</p>
-          <p class="bloco-ajuda">Toque no botão e permita a localização. Assim o entregador chega certinho.</p>
+          <p class="bloco-ajuda">Toque no botão e permita a localização. A taxa de entrega aparece assim que acharmos seu bairro.</p>
           <button type="button" class="btn btn-escuro btn-largo" id="btnLocal">📍 Localizar minha rua no mapa</button>
           <p class="local-status" id="localStatus" role="status"></p>
+          <p class="taxa-resultado" id="taxaResultado" role="status" hidden></p>
           <div class="mapa" id="mapa" hidden></div>
         </div>
 
@@ -85,7 +80,7 @@
         <fieldset>
           <legend>Forma de pagamento</legend>
           <label class="opcao"><input type="radio" name="pagamento" value="Pix" checked> Pix</label>
-          <label class="opcao"><input type="radio" name="pagamento" value="Cartão"> Cartão</label>
+          <label class="opcao"><input type="radio" name="pagamento" value="Cartão de crédito"> Cartão de crédito <small>(+ R$ 1,50)</small></label>
           <label class="opcao"><input type="radio" name="pagamento" value="Dinheiro"> Dinheiro</label>
         </fieldset>
 
@@ -197,15 +192,16 @@
       ]}
     ];
 
-    // ====== TAXAS DE ENTREGA ======
-    // taxa: null = "consultar valor"
+    // ====== TAXAS ======
+    // Bairros atendidos. O bairro é descoberto pela localização do cliente.
+    // Qualquer lugar fora desta lista (interior, outros bairros) = "consultar valor".
     const BAIRROS = [
       { nome: "São José", taxa: 5 },
       { nome: "Centro", taxa: 7 },
       { nome: "Capistrano", taxa: 7 },
-      { nome: "Bela Vista", taxa: 7 },
-      { nome: "Interior", taxa: null }
+      { nome: "Bela Vista", taxa: 7 }
     ];
+    const TAXA_CARTAO_CREDITO = 1.5;
 
     // ====== LÓGICA ======
     const carrinho = {}; // id -> quantidade
@@ -333,6 +329,51 @@
     // ====== LOCALIZAÇÃO NO MAPA ======
     let localizacao = null;   // { lat, lng }
     let localFalhou = false;  // se o celular não deixou localizar, aceita só o endereço digitado
+    let bairroDetectado = null; // { nome, taxa } — taxa null = consultar valor
+    let buscandoBairro = false;
+
+    const normalizar = t => (t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/^bairro\s+/, "").trim();
+
+    async function descobrirBairro(lat, lng) {
+      buscandoBairro = true;
+      bairroDetectado = null;
+      mostrarTaxaResultado("Calculando a taxa de entrega...");
+      atualizarTotais();
+      try {
+        const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1&accept-language=pt-BR`;
+        const resp = await fetch(url);
+        if (!resp.ok) throw new Error("falha");
+        const dados = await resp.json();
+        const a = dados.address || {};
+        const candidatos = [a.suburb, a.neighbourhood, a.quarter, a.city_district, a.residential, a.hamlet, a.village].filter(Boolean);
+        const achado = BAIRROS.find(b => candidatos.some(c => normalizar(c) === normalizar(b.nome) || normalizar(c).includes(normalizar(b.nome))));
+        bairroDetectado = achado
+          ? { nome: achado.nome, taxa: achado.taxa }
+          : { nome: candidatos[0] || "fora da área", taxa: null };
+        if (!$("endereco").value.trim()) {
+          const partes = [a.road, a.house_number, achado ? achado.nome : candidatos[0]].filter(Boolean);
+          if (partes.length) $("endereco").value = partes.join(", ");
+        }
+      } catch (e) {
+        bairroDetectado = { nome: "não identificado", taxa: null };
+      }
+      buscandoBairro = false;
+      mostrarTaxaResultado();
+      atualizarTotais();
+    }
+
+    function mostrarTaxaResultado(textoEspera) {
+      const el = $("taxaResultado");
+      el.hidden = false;
+      el.classList.remove("consultar");
+      if (textoEspera) { el.textContent = textoEspera; return; }
+      if (bairroDetectado.taxa === null) {
+        el.classList.add("consultar");
+        el.textContent = `Bairro: ${bairroDetectado.nome}. Entrega: valor a consultar. A Binha confirma o valor pelo WhatsApp.`;
+      } else {
+        el.textContent = `Bairro: ${bairroDetectado.nome}. Taxa de entrega: ${dinheiro(bairroDetectado.taxa)}`;
+      }
+    }
 
     function localizar() {
       const status = $("localStatus");
@@ -358,8 +399,10 @@
         mapa.appendChild(iframe);
         mapa.hidden = false;
         $("erro").textContent = "";
+        descobrirBairro(localizacao.lat, localizacao.lng);
       }, err => {
         localFalhou = true;
+        atualizarTotais();
         $("btnLocal").disabled = false;
         status.classList.remove("ok");
         status.textContent = err.code === 1
@@ -384,24 +427,18 @@
       m += "*Cliente:* " + $("nome").value.trim() + "\n\n";
       m += "*Itens:*\n";
       escolhidos.forEach(i => { m += `${i.qtd}x ${i.nome} - ${dinheiro(i.subtotal)}\n`; });
-      const entregaTipo = valorRadio("entrega");
-      const b = bairroEscolhido();
-      if (entregaTipo === "Entrega" && b) {
-        m += `\n*Subtotal:* ${dinheiro(total)}\n`;
-        if (b.taxa === null) {
-          m += "*Entrega (Interior):* a consultar\n";
-          m += `*Total: ${dinheiro(total)} + entrega*\n\n`;
-        } else {
-          m += `*Entrega (${b.nome}):* ${dinheiro(b.taxa)}\n`;
-          m += `*Total: ${dinheiro(total + b.taxa)}*\n\n`;
-        }
-      } else {
-        m += `\n*Total: ${dinheiro(total)}*\n\n`;
+      const t = calcularTotais();
+      m += `\n*Subtotal:* ${dinheiro(t.subtotal)}\n`;
+      if (t.ehEntrega) {
+        m += t.taxaEntrega === null
+          ? `*Entrega (${t.nomeBairro}):* a consultar\n`
+          : `*Entrega (${t.nomeBairro}):* ${dinheiro(t.taxaEntrega)}\n`;
       }
+      if (t.taxaCartao) m += `*Taxa cartão de crédito:* ${dinheiro(t.taxaCartao)}\n`;
+      m += `*Total: ${t.textoTotal}*\n\n`;
       const entrega = valorRadio("entrega");
       if (entrega === "Entrega") {
         m += "*Tipo:* ENTREGA\n";
-        m += "*Bairro:* " + bairroEscolhido().nome + "\n";
         m += "*Endereço:* " + $("endereco").value.trim() + "\n";
         m += "*Localização no mapa:* " + (localizacao ? linkMaps() : "cliente não enviou") + "\n";
       } else {
@@ -418,45 +455,41 @@
       if (itensEscolhidos().length === 0) return "Escolha pelo menos um item.";
       if (!$("nome").value.trim()) return "Digite seu nome.";
       if (valorRadio("entrega") !== "Entrega") return "";
-      if (!bairroEscolhido()) return "Escolha o bairro da entrega.";
-      if (!localizacao && !localFalhou) return "Toque em \"Localizar minha rua no mapa\" para o entregador achar você.";
+      if (!localizacao && !localFalhou) return "Toque em \"Localizar minha rua no mapa\" para calcular a entrega.";
+      if (buscandoBairro) return "Aguarde, estamos calculando a taxa de entrega.";
       if (!$("endereco").value.trim()) return "Digite o endereço (rua, número e bairro).";
       return "";
     }
 
-    function bairroEscolhido() {
-      const v = $("bairro").value;
-      return v === "" ? null : BAIRROS[Number(v)];
+    function calcularTotais() {
+      const subtotal = itensEscolhidos().reduce((s, i) => s + i.subtotal, 0);
+      const ehEntrega = valorRadio("entrega") === "Entrega";
+      const taxaCartao = valorRadio("pagamento") === "Cartão de crédito" ? TAXA_CARTAO_CREDITO : 0;
+      let taxaEntrega = 0, textoEntrega = "", nomeBairro = "";
+      if (ehEntrega) {
+        if (bairroDetectado) {
+          taxaEntrega = bairroDetectado.taxa;
+          nomeBairro = bairroDetectado.nome;
+          textoEntrega = taxaEntrega === null ? "A consultar" : dinheiro(taxaEntrega);
+        } else if (localFalhou) {
+          taxaEntrega = null; nomeBairro = "sem localização"; textoEntrega = "A consultar";
+        } else {
+          textoEntrega = buscandoBairro ? "Calculando..." : "Localize no mapa";
+        }
+      }
+      const soma = subtotal + (taxaEntrega || 0) + taxaCartao;
+      const textoTotal = dinheiro(soma) + (taxaEntrega === null ? " + entrega" : "");
+      return { subtotal, ehEntrega, taxaEntrega, textoEntrega, nomeBairro, taxaCartao, textoTotal };
     }
 
     function atualizarTotais() {
-      const total = itensEscolhidos().reduce((s, i) => s + i.subtotal, 0);
-      const ehEntrega = valorRadio("entrega") === "Entrega";
-      const b = bairroEscolhido();
-      $("subtotalModal").textContent = dinheiro(total);
-      $("linhaTaxa").hidden = !ehEntrega;
-      $("avisoInterior").hidden = !(ehEntrega && b && b.taxa === null);
-      if (!ehEntrega) {
-        $("totalModal").textContent = dinheiro(total);
-      } else if (!b) {
-        $("taxaModal").textContent = "Escolha o bairro";
-        $("totalModal").textContent = dinheiro(total);
-      } else if (b.taxa === null) {
-        $("taxaModal").textContent = "A consultar";
-        $("totalModal").textContent = dinheiro(total) + " + entrega";
-      } else {
-        $("taxaModal").textContent = dinheiro(b.taxa);
-        $("totalModal").textContent = dinheiro(total + b.taxa);
-      }
+      const t = calcularTotais();
+      $("subtotalModal").textContent = dinheiro(t.subtotal);
+      $("linhaTaxa").hidden = !t.ehEntrega;
+      $("taxaModal").textContent = t.textoEntrega;
+      $("linhaCartao").hidden = !t.taxaCartao;
+      $("totalModal").textContent = t.textoTotal;
     }
-
-    BAIRROS.forEach((b, i) => {
-      const op = document.createElement("option");
-      op.value = String(i);
-      op.textContent = b.nome + " - " + (b.taxa === null ? "consultar valor" : dinheiro(b.taxa));
-      $("bairro").appendChild(op);
-    });
-    $("bairro").addEventListener("change", () => { atualizarTotais(); $("erro").textContent = ""; });
 
     // ====== EVENTOS ======
     montarCardapio();
@@ -478,7 +511,7 @@
     document.querySelectorAll('input[name="entrega"]').forEach(r => r.addEventListener("change", mostrarEntrega));
 
     document.querySelectorAll('input[name="pagamento"]').forEach(r =>
-      r.addEventListener("change", () => { $("campoTroco").hidden = valorRadio("pagamento") !== "Dinheiro"; }));
+      r.addEventListener("change", () => { $("campoTroco").hidden = valorRadio("pagamento") !== "Dinheiro"; atualizarTotais(); }));
 
     $("formPedido").addEventListener("submit", e => {
       e.preventDefault();
