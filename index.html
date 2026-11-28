@@ -193,13 +193,14 @@
     ];
 
     // ====== TAXAS ======
-    // Bairros atendidos. O bairro é descoberto pela localização do cliente.
-    // Qualquer lugar fora desta lista (interior, outros bairros) = "consultar valor".
+    // Bairros atendidos, cada um com a área desenhada no mapa (lista de pontos [latitude, longitude]).
+    // Desenhe as áreas na página areas.html e cole aqui o código que ela gera.
+    // Cliente fora de todas as áreas (interior, outros bairros) = "consultar valor".
     const BAIRROS = [
-      { nome: "São José", taxa: 5 },
-      { nome: "Centro", taxa: 7 },
-      { nome: "Capistrano", taxa: 7 },
-      { nome: "Bela Vista", taxa: 7 }
+      { nome: "São José", taxa: 5, area: [] },
+      { nome: "Centro", taxa: 7, area: [] },
+      { nome: "Capistrano", taxa: 7, area: [] },
+      { nome: "Bela Vista", taxa: 7, area: [] }
     ];
     const TAXA_CARTAO_CREDITO = 1.5;
 
@@ -332,34 +333,34 @@
     let bairroDetectado = null; // { nome, taxa } — taxa null = consultar valor
     let buscandoBairro = false;
 
-    const normalizar = t => (t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/^bairro\s+/, "").trim();
+    
+    // Verifica se um ponto está dentro de uma área (polígono)
+    function dentroDaArea(lat, lng, area) {
+      if (!area || area.length < 3) return false;
+      let dentro = false;
+      for (let i = 0, j = area.length - 1; i < area.length; j = i++) {
+        const [yi, xi] = area[i], [yj, xj] = area[j];
+        if (((yi > lat) !== (yj > lat)) && (lng < (xj - xi) * (lat - yi) / (yj - yi) + xi)) dentro = !dentro;
+      }
+      return dentro;
+    }
 
     async function descobrirBairro(lat, lng) {
-      buscandoBairro = true;
-      bairroDetectado = null;
-      mostrarTaxaResultado("Calculando a taxa de entrega...");
-      atualizarTotais();
-      try {
-        const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1&accept-language=pt-BR`;
-        const resp = await fetch(url);
-        if (!resp.ok) throw new Error("falha");
-        const dados = await resp.json();
-        const a = dados.address || {};
-        const candidatos = [a.suburb, a.neighbourhood, a.quarter, a.city_district, a.residential, a.hamlet, a.village].filter(Boolean);
-        const achado = BAIRROS.find(b => candidatos.some(c => normalizar(c) === normalizar(b.nome) || normalizar(c).includes(normalizar(b.nome))));
-        bairroDetectado = achado
-          ? { nome: achado.nome, taxa: achado.taxa }
-          : { nome: candidatos[0] || "fora da área", taxa: null };
-        if (!$("endereco").value.trim()) {
-          const partes = [a.road, a.house_number, achado ? achado.nome : candidatos[0]].filter(Boolean);
-          if (partes.length) $("endereco").value = partes.join(", ");
-        }
-      } catch (e) {
-        bairroDetectado = { nome: "não identificado", taxa: null };
-      }
-      buscandoBairro = false;
+      const achado = BAIRROS.find(b => dentroDaArea(Number(lat), Number(lng), b.area));
+      bairroDetectado = achado
+        ? { nome: achado.nome, taxa: achado.taxa }
+        : { nome: "fora dos bairros atendidos", taxa: null };
       mostrarTaxaResultado();
       atualizarTotais();
+
+      // Bônus: tenta preencher o nome da rua (não interfere na taxa)
+      if ($("endereco").value.trim()) return;
+      try {
+        const resp = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1&accept-language=pt-BR`);
+        const a = (await resp.json()).address || {};
+        const partes = [a.road, a.house_number, achado ? achado.nome : null].filter(Boolean);
+        if (partes.length && !$("endereco").value.trim()) $("endereco").value = partes.join(", ");
+      } catch (e) { /* sem problema: o cliente digita */ }
     }
 
     function mostrarTaxaResultado(textoEspera) {
@@ -369,7 +370,7 @@
       if (textoEspera) { el.textContent = textoEspera; return; }
       if (bairroDetectado.taxa === null) {
         el.classList.add("consultar");
-        el.textContent = `Bairro: ${bairroDetectado.nome}. Entrega: valor a consultar. A Binha confirma o valor pelo WhatsApp.`;
+        el.textContent = "Você está fora dos bairros com taxa fixa. A Binha confirma o valor da entrega pelo WhatsApp.";
       } else {
         el.textContent = `Bairro: ${bairroDetectado.nome}. Taxa de entrega: ${dinheiro(bairroDetectado.taxa)}`;
       }
@@ -431,7 +432,7 @@
       m += `\n*Subtotal:* ${dinheiro(t.subtotal)}\n`;
       if (t.ehEntrega) {
         m += t.taxaEntrega === null
-          ? `*Entrega (${t.nomeBairro}):* a consultar\n`
+          ? `*Entrega (fora dos bairros / interior):* a consultar\n`
           : `*Entrega (${t.nomeBairro}):* ${dinheiro(t.taxaEntrega)}\n`;
       }
       if (t.taxaCartao) m += `*Taxa cartão de crédito:* ${dinheiro(t.taxaCartao)}\n`;

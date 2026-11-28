@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Desenhar bairros de entrega | Binha</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, sans-serif; background: #0B1420; color: #fff; display: flex; flex-direction: column; height: 100vh; }
+    header { padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border-bottom: 2px solid #E3262B; }
+    header h1 { font-size: 18px; margin: 0 12px 0 0; color: #FFC43D; }
+    .principal { flex: 1; display: flex; flex-wrap: wrap; min-height: 0; }
+    #mapa { flex: 999 1 500px; min-height: 60vh; }
+    aside { flex: 1 1 320px; padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; background: #141E2C; }
+    button, select, input { font: inherit; padding: 9px 12px; border-radius: 8px; border: 1px solid #2A3647; background: #0B1420; color: #fff; min-height: 40px; }
+    button { cursor: pointer; font-weight: 700; }
+    button.amarelo { background: #FFC43D; color: #0B1420; border-color: #FFC43D; }
+    .bairros { display: flex; flex-direction: column; gap: 6px; }
+    .bairro { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; border: 2px solid #2A3647; cursor: pointer; background: #0B1420; color: #fff; text-align: left; }
+    .bairro.ativo { border-color: #FFC43D; }
+    .bairro .cor { width: 16px; height: 16px; border-radius: 4px; flex: none; }
+    .bairro .info { margin-left: auto; font-size: 13px; color: #C9D1DC; font-weight: 600; }
+    .linha { display: flex; gap: 6px; flex-wrap: wrap; }
+    .linha > * { flex: 1 1 auto; }
+    textarea { width: 100%; height: 170px; font-family: monospace; font-size: 12px; background: #0B1420; color: #fff; border: 1px solid #2A3647; border-radius: 8px; padding: 8px; }
+    .ajuda { font-size: 14px; line-height: 1.45; color: #C9D1DC; margin: 0; }
+    .ajuda b { color: #fff; }
+    #teste { font-weight: 800; color: #5BE08F; min-height: 1em; margin: 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Desenhar bairros de entrega</h1>
+    <input type="text" id="busca" placeholder="Buscar cidade ou rua (ex.: Bom Retiro SC)" style="flex: 1 1 240px">
+    <button type="button" id="btnBuscar">Buscar</button>
+    <button type="button" id="btnMinhaLoc">Minha localização</button>
+  </header>
+
+  <div class="principal">
+    <div id="mapa"></div>
+    <aside>
+      <p class="ajuda"><b>1.</b> Ache a cidade no mapa. <b>2.</b> Escolha um bairro na lista. <b>3.</b> Clique no mapa contornando o limite do bairro, ponto por ponto (no mínimo 3 pontos). <b>4.</b> Faça o mesmo para cada bairro. <b>5.</b> Copie o código e cole no index.html, no lugar da lista <code>BAIRROS</code>.</p>
+
+      <div class="bairros" id="listaBairros"></div>
+
+      <div class="linha">
+        <button type="button" id="btnDesfazer">Desfazer ponto</button>
+        <button type="button" id="btnLimpar">Apagar este bairro</button>
+      </div>
+
+      <label class="ajuda"><input type="checkbox" id="modoTeste"> <b>Modo teste:</b> clique no mapa para ver qual taxa sairia</label>
+      <p id="teste" role="status"></p>
+
+      <p class="ajuda"><b>Código para colar no index.html:</b></p>
+      <textarea id="codigo" readonly></textarea>
+      <button type="button" class="amarelo" id="btnCopiar">Copiar código</button>
+    </aside>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const CORES = ["#1FA855", "#E3262B", "#3B82F6", "#FFC43D"];
+    let bairros = [
+      { nome: "São José", taxa: 5, area: [] },
+      { nome: "Centro", taxa: 7, area: [] },
+      { nome: "Capistrano", taxa: 7, area: [] },
+      { nome: "Bela Vista", taxa: 7, area: [] }
+    ];
+    // guarda o desenho no navegador para não perder se fechar a página
+    try { const salvo = JSON.parse(localStorage.getItem("binha-bairros")); if (Array.isArray(salvo)) bairros = salvo; } catch (e) {}
+
+    let ativo = 0;
+    const $ = id => document.getElementById(id);
+
+    const mapa = L.map("mapa").setView([-27.5, -50.3], 7);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19, attribution: "&copy; OpenStreetMap"
+    }).addTo(mapa);
+
+    const camadas = bairros.map((b, i) => L.polygon([], { color: CORES[i % CORES.length], weight: 3, fillOpacity: .25 }).addTo(mapa));
+    const pontos = L.layerGroup().addTo(mapa);
+    let marcadorTeste = null;
+
+    function salvar() {
+      try { localStorage.setItem("binha-bairros", JSON.stringify(bairros)); } catch (e) {}
+    }
+
+    function desenhar() {
+      bairros.forEach((b, i) => {
+        camadas[i].setLatLngs(b.area);
+        camadas[i].bindTooltip(`${b.nome} - R$ ${b.taxa.toFixed(2).replace(".", ",")}`, { sticky: true });
+      });
+      pontos.clearLayers();
+      bairros[ativo].area.forEach(p => L.circleMarker(p, { radius: 5, color: "#fff", fillColor: CORES[ativo % CORES.length], fillOpacity: 1, weight: 2 }).addTo(pontos));
+
+      const lista = $("listaBairros");
+      lista.innerHTML = "";
+      bairros.forEach((b, i) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "bairro" + (i === ativo ? " ativo" : "");
+        btn.innerHTML = `<span class="cor" style="background:${CORES[i % CORES.length]}"></span><span></span><span class="info"></span>`;
+        btn.children[1].textContent = `${b.nome} (R$ ${b.taxa.toFixed(2).replace(".", ",")})`;
+        btn.children[2].textContent = b.area.length < 3 ? `${b.area.length} pontos - falta desenhar` : `${b.area.length} pontos ✓`;
+        btn.addEventListener("click", () => { ativo = i; desenhar(); });
+        lista.appendChild(btn);
+      });
+
+      const linhas = bairros.map(b =>
+        `      { nome: "${b.nome}", taxa: ${b.taxa}, area: [${b.area.map(p => `[${p[0].toFixed(6)}, ${p[1].toFixed(6)}]`).join(", ")}] }`);
+      $("codigo").value = "    const BAIRROS = [\n" + linhas.join(",\n") + "\n    ];";
+    }
+
+    function dentroDaArea(lat, lng, area) {
+      if (!area || area.length < 3) return false;
+      let dentro = false;
+      for (let i = 0, j = area.length - 1; i < area.length; j = i++) {
+        const [yi, xi] = area[i], [yj, xj] = area[j];
+        if (((yi > lat) !== (yj > lat)) && (lng < (xj - xi) * (lat - yi) / (yj - yi) + xi)) dentro = !dentro;
+      }
+      return dentro;
+    }
+
+    mapa.on("click", e => {
+      const { lat, lng } = e.latlng;
+      if ($("modoTeste").checked) {
+        const b = bairros.find(b => dentroDaArea(lat, lng, b.area));
+        if (marcadorTeste) mapa.removeLayer(marcadorTeste);
+        marcadorTeste = L.marker([lat, lng]).addTo(mapa);
+        $("teste").textContent = b ? `${b.nome}: entrega R$ ${b.taxa.toFixed(2).replace(".", ",")}` : "Fora dos bairros: valor a consultar";
+        return;
+      }
+      bairros[ativo].area.push([lat, lng]);
+      salvar(); desenhar();
+    });
+
+    $("btnDesfazer").addEventListener("click", () => { bairros[ativo].area.pop(); salvar(); desenhar(); });
+    $("btnLimpar").addEventListener("click", () => {
+      if (confirm(`Apagar o desenho de ${bairros[ativo].nome}?`)) { bairros[ativo].area = []; salvar(); desenhar(); }
+    });
+    $("btnCopiar").addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText($("codigo").value); $("btnCopiar").textContent = "Copiado!"; }
+      catch (e) { $("codigo").select(); document.execCommand("copy"); $("btnCopiar").textContent = "Copiado!"; }
+      setTimeout(() => { $("btnCopiar").textContent = "Copiar código"; }, 2000);
+    });
+
+    async function buscar() {
+      const q = $("busca").value.trim();
+      if (!q) return;
+      try {
+        const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&q=${encodeURIComponent(q)}`);
+        const d = await r.json();
+        if (d[0]) mapa.setView([Number(d[0].lat), Number(d[0].lon)], 15);
+        else alert("Não achei. Tente escrever a cidade e o estado, por exemplo: Bom Retiro SC");
+      } catch (e) { alert("Não consegui buscar agora. Arraste e dê zoom no mapa até a cidade."); }
+    }
+    $("btnBuscar").addEventListener("click", buscar);
+    $("busca").addEventListener("keydown", e => { if (e.key === "Enter") buscar(); });
+    $("btnMinhaLoc").addEventListener("click", () => {
+      navigator.geolocation.getCurrentPosition(p => mapa.setView([p.coords.latitude, p.coords.longitude], 16),
+        () => alert("Não deu para pegar sua localização. Use a busca."));
+    });
+
+    desenhar();
+    const desenhados = bairros.flatMap(b => b.area);
+    if (desenhados.length) mapa.fitBounds(desenhados);
+  </script>
+</body>
+</html>
