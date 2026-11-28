@@ -66,6 +66,7 @@
             <option value="">Escolha o bairro</option>
           </select>
         </label>
+        <p class="alerta-bairro" id="alertaBairro" role="alert" hidden></p>
         <p class="aviso-interior" id="avisoInterior" hidden>Para o interior, o valor da entrega é combinado pelo WhatsApp depois do pedido.</p>
 
         <div class="bloco-local">
@@ -210,12 +211,15 @@
 
     // ====== TAXAS ======
     // Bairros e taxa de entrega. taxa: null = "consultar valor"
+    // centro: ponto no meio do bairro [latitude, longitude], copiado do Google Maps
+    //         (segure o dedo no meio do bairro e copie os números). Deixe null para não conferir.
+    // raio:   até quantos metros desse ponto ainda é aquele bairro.
     const BAIRROS = [
-      { nome: "São José", taxa: 5 },
-      { nome: "Centro", taxa: 7 },
-      { nome: "Capistrano", taxa: 7 },
-      { nome: "Bela Vista", taxa: 7 },
-      { nome: "Interior", taxa: null }
+      { nome: "São José",   taxa: 5,    centro: null, raio: 800 },
+      { nome: "Centro",     taxa: 7,    centro: null, raio: 800 },
+      { nome: "Capistrano", taxa: 7,    centro: null, raio: 800 },
+      { nome: "Bela Vista", taxa: 7,    centro: null, raio: 800 },
+      { nome: "Interior",   taxa: null, centro: null, raio: 0 }
     ];
     const TAXA_CARTAO_CREDITO = 1.5;
 
@@ -351,6 +355,34 @@
     let localizacao = null;   // { lat, lng }
     let localFalhou = false;  // se o celular não deixou localizar, aceita só o endereço digitado
 
+    // ====== CONFERÊNCIA DO BAIRRO PELA DISTÂNCIA ======
+    function distanciaMetros(lat1, lng1, lat2, lng2) {
+      const R = 6371000, rad = x => x * Math.PI / 180;
+      const dLat = rad(lat2 - lat1), dLng = rad(lng2 - lng1);
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLng / 2) ** 2;
+      return 2 * R * Math.asin(Math.sqrt(a));
+    }
+
+    let alertaBairro = null; // null = tudo certo; senão { distancia, sugestao }
+
+    function conferirBairro() {
+      alertaBairro = null;
+      const el = $("alertaBairro");
+      el.hidden = true;
+      const b = bairroEscolhido();
+      if (!localizacao || !b || !b.centro || valorRadio("entrega") !== "Entrega") return;
+      const lat = Number(localizacao.lat), lng = Number(localizacao.lng);
+      const dist = distanciaMetros(lat, lng, b.centro[0], b.centro[1]);
+      if (dist <= b.raio) return;
+      // procura o bairro que combina com a localização
+      const sugestao = BAIRROS.find(x => x.centro && distanciaMetros(lat, lng, x.centro[0], x.centro[1]) <= x.raio);
+      alertaBairro = { distancia: dist, sugestao: sugestao ? sugestao.nome : null };
+      el.textContent = sugestao
+        ? `Sua localização parece ser do bairro ${sugestao.nome}, não ${b.nome}. Confira o bairro escolhido.`
+        : `Sua localização não parece ser do bairro ${b.nome}. Confira o bairro escolhido. A Binha vai conferir a taxa.`;
+      el.hidden = false;
+    }
+
     // Tenta preencher o nome da rua a partir da localização (não é obrigatório funcionar)
     async function preencherRua(lat, lng) {
       if ($("endereco").value.trim()) return;
@@ -387,6 +419,7 @@
         mapa.hidden = false;
         $("erro").textContent = "";
         preencherRua(localizacao.lat, localizacao.lng);
+        conferirBairro();
       }, err => {
         localFalhou = true;
         $("btnLocal").disabled = false;
@@ -426,6 +459,12 @@
       if (entrega === "Entrega") {
         m += "*Tipo:* ENTREGA\n";
         m += "*Bairro:* " + bairroEscolhido().nome + "\n";
+        if (alertaBairro) {
+          const km = (alertaBairro.distancia / 1000).toFixed(1).replace(".", ",");
+          m += `⚠️ *ATENÇÃO: localização a ${km} km do bairro escolhido`
+            + (alertaBairro.sugestao ? ` (parece ser ${alertaBairro.sugestao})` : "")
+            + ". Conferir a taxa.*\n";
+        }
         m += "*Endereço:* " + $("endereco").value.trim() + "\n";
         m += "*Localização no mapa:* " + (localizacao ? linkMaps() : "cliente não enviou") + "\n";
       } else {
@@ -490,7 +529,7 @@
       op.textContent = b.nome + " - " + (b.taxa === null ? "consultar valor" : dinheiro(b.taxa));
       $("bairro").appendChild(op);
     });
-    $("bairro").addEventListener("change", () => { atualizarTotais(); $("erro").textContent = ""; });
+    $("bairro").addEventListener("change", () => { atualizarTotais(); conferirBairro(); $("erro").textContent = ""; });
 
     // ====== EVENTOS ======
     montarCardapio();
@@ -506,6 +545,7 @@
       const ehEntrega = valorRadio("entrega") === "Entrega";
       $("campoEntrega").hidden = !ehEntrega;
       $("avisoRetirada").hidden = ehEntrega;
+      conferirBairro();
       $("erro").textContent = "";
       atualizarTotais();
     }

@@ -378,3 +378,15 @@ select { min-height: 46px; cursor: pointer; }
 .chave-pix strong { color: var(--amarelo); }
 .info-pix .btn { margin-bottom: 8px; }
 .info-pix .local-status { text-align: center; }
+
+.alerta-bairro {
+  margin: -6px 0 14px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--amarelo);
+  background: rgba(255, 196, 61, .12);
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.4;
+}
+.alerta-bairro[hidden] { display: none; }
